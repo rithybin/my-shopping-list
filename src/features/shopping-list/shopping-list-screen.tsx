@@ -8,6 +8,7 @@ import { Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 
 import { ShoppingListLayout } from './shopping-list-layout';
+import { ShoppingListProgressSphere } from './shopping-list-progress-sphere';
 import {
   addShoppingItem,
   loadShoppingItems,
@@ -16,7 +17,9 @@ import {
   type ShoppingItem,
 } from './shopping-list-storage';
 
-type ListState = { status: 'loading' | 'error' } | { status: 'ready'; items: ShoppingItem[] };
+type ListState =
+  | { status: 'loading' | 'error' }
+  | { status: 'ready'; items: ShoppingItem[]; completionEvents: number };
 type ItemAction = 'check' | 'uncheck' | 'remove';
 
 const itemKey = (item: ShoppingItem) => String(item.id);
@@ -42,7 +45,7 @@ export default function ShoppingListScreen() {
     let active = true;
     loadShoppingItems().then(
       (items) => {
-        if (active) setList({ status: 'ready', items });
+        if (active) setList({ status: 'ready', items, completionEvents: 0 });
       },
       () => {
         if (active) setList({ status: 'error' });
@@ -64,7 +67,7 @@ export default function ShoppingListScreen() {
     try {
       const item = await addShoppingItem(name);
       setList((current) =>
-        current.status === 'ready' ? { status: 'ready', items: [item, ...current.items] } : current
+        current.status === 'ready' ? { ...current, items: [item, ...current.items] } : current
       );
       draft.current = '';
       input.current?.clear();
@@ -94,7 +97,11 @@ export default function ShoppingListScreen() {
         const items = updated
           ? current.items.map((item) => (item.id === id ? updated : item)).sort(compareShoppingItems)
           : current.items.filter((item) => item.id !== id);
-        return { status: 'ready', items };
+        const finished =
+          action === 'check' &&
+          items.every((item) => item.completionPosition !== null) &&
+          current.items.some((item) => item.id === id && item.completionPosition === null);
+        return { ...current, items, completionEvents: current.completionEvents + Number(finished) };
       });
     } catch {
       setWriteError(
@@ -150,6 +157,11 @@ export default function ShoppingListScreen() {
       )}
       {list.status === 'ready' && (
         <>
+          <ShoppingListProgressSphere
+            checked={list.items.filter((item) => item.completionPosition !== null).length}
+            total={list.items.length}
+            completionEvents={list.completionEvents}
+          />
           <View style={styles.form}>
             <Host matchContents={{ vertical: true }} style={styles.grow}>
               <TextInput

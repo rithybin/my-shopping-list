@@ -1,3 +1,5 @@
+This home superapp starts as a shopping list and grows into everything a household needs.
+
 This is an Expo/React Native mobile application. Prioritize mobile-first patterns, performance, and cross-platform compatibility.
 
 ## Expo has changed — do not trust your training data
@@ -23,6 +25,13 @@ npx expo install --fix      # fix incompatible package versions
 
 Run lint and typecheck before declaring any task done.
 
+Do not start the dev server (`npx expo start`) unless I ask. I run it in my own terminal so I can scan the QR code.
+
+## Workflow
+
+- When a step needs a check on the phone, stop and ask me to do it, and tell me exactly what to look for. Do not start a simulator or emulator unless I ask.
+- Commit after each plan step whose checks pass.
+
 ## Navigation & Routing
 
 - Use **Expo Router** for all navigation. Routes live in `src/app/` — every file there is a screen, `_layout.tsx` files define navigators. Keep non-route code (components, hooks, utils) outside `src/app/`.
@@ -39,3 +48,7 @@ Docs: https://docs.expo.dev/eas/index.md
 - If `ios/` and `android/` directories do not exist, they are generated (Continuous Native Generation). Never create or edit them by hand — configure native behavior in `app.json` and config plugins.
 - Expo Go only includes its bundled native modules. After adding a library with native code, the app needs a development build: `npx expo run:ios|android` locally, or `eas build --profile development`.
 - Prefer recommended Expo modules over third-party libraries, and check your available skills before adding dependencies. Docs: https://docs.expo.dev/versions/latest/index.md
+
+## Conventions
+
+Add project conventions here as we agree on them.
