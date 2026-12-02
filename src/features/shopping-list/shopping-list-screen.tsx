@@ -11,11 +11,13 @@ import { ShoppingListLayout } from './shopping-list-layout';
 import {
   addShoppingItem,
   loadShoppingItems,
+  removeShoppingItem,
   setShoppingItemChecked,
   type ShoppingItem,
 } from './shopping-list-storage';
 
 type ListState = { status: 'loading' | 'error' } | { status: 'ready'; items: ShoppingItem[] };
+type ItemAction = 'check' | 'uncheck' | 'remove';
 
 const itemKey = (item: ShoppingItem) => String(item.id);
 
@@ -53,7 +55,8 @@ export default function ShoppingListScreen() {
 
   async function saveItem(text: string) {
     const name = text.trim();
-    if (!name || list.status !== 'ready' || saving.current) return;
+    // A concurrent insert could reuse the ID of a row we are still removing from state.
+    if (!name || list.status !== 'ready' || saving.current || pendingWrites.current.size > 0) return;
 
     saving.current = true;
     setIsSaving(true);
@@ -73,21 +76,30 @@ export default function ShoppingListScreen() {
     }
   }
 
-  const changeItemChecked = useCallback(async (id: number, checked: boolean) => {
-    if (pendingWrites.current.has(id)) return;
+  const changeItem = useCallback(async (id: number, action: ItemAction) => {
+    if (saving.current || pendingWrites.current.has(id)) return;
 
     pendingWrites.current.add(id);
     setPendingIds(new Set(pendingWrites.current));
     setWriteError(null);
     try {
-      const updated = await setShoppingItemChecked(id, checked);
+      let updated: ShoppingItem | null = null;
+      if (action === 'remove') {
+        await removeShoppingItem(id);
+      } else {
+        updated = await setShoppingItemChecked(id, action === 'check');
+      }
       setList((current) => {
         if (current.status !== 'ready') return current;
-        const items = current.items.map((item) => (item.id === id ? updated : item));
-        return { status: 'ready', items: items.sort(compareShoppingItems) };
+        const items = updated
+          ? current.items.map((item) => (item.id === id ? updated : item)).sort(compareShoppingItems)
+          : current.items.filter((item) => item.id !== id);
+        return { status: 'ready', items };
       });
     } catch {
-      setWriteError('Couldn’t update the item. Try again.');
+      setWriteError(
+        action === 'remove' ? 'Couldn’t remove the item. Try again.' : 'Couldn’t update the item. Try again.'
+      );
     } finally {
       pendingWrites.current.delete(id);
       setPendingIds(new Set(pendingWrites.current));
@@ -95,17 +107,28 @@ export default function ShoppingListScreen() {
   }, []);
 
   const renderShoppingItem = useCallback(
-    ({ item }: { item: ShoppingItem }) => (
-      <ListItem>
-        <Checkbox
-          label={item.name}
-          value={item.completionPosition !== null}
-          disabled={pendingIds.has(item.id)}
-          onValueChange={(checked) => void changeItemChecked(item.id, checked)}
-        />
-      </ListItem>
-    ),
-    [changeItemChecked, pendingIds]
+    ({ item }: { item: ShoppingItem }) => {
+      const disabled = isSaving || pendingIds.has(item.id);
+      return (
+        <ListItem
+          trailing={
+            <Button
+              label="Remove"
+              variant="text"
+              disabled={disabled}
+              onPress={() => void changeItem(item.id, 'remove')}
+            />
+          }>
+          <Checkbox
+            label={item.name}
+            value={item.completionPosition !== null}
+            disabled={disabled}
+            onValueChange={(checked) => void changeItem(item.id, checked ? 'check' : 'uncheck')}
+          />
+        </ListItem>
+      );
+    },
+    [changeItem, isSaving, pendingIds]
   );
 
   return (
@@ -145,12 +168,14 @@ export default function ShoppingListScreen() {
               />
             </Host>
             <Host matchContents>
-              <Button label="Add" disabled={isSaving} onPress={() => void saveItem(draft.current)} />
+              <Button
+                label="Add"
+                disabled={isSaving || pendingIds.size > 0}
+                onPress={() => void saveItem(draft.current)}
+              />
             </Host>
           </View>
-          {writeError && (
-            <ThemedText accessibilityRole="alert">{writeError}</ThemedText>
-          )}
+          {writeError && <ThemedText accessibilityRole="alert">{writeError}</ThemedText>}
           {list.items.length === 0 ? (
             <ThemedView type="backgroundElement" style={styles.emptyState}>
               <ThemedText themeColor="textSecondary">Your list is empty.</ThemedText>

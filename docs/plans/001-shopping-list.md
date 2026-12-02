@@ -1,6 +1,6 @@
 # 001 Shopping list
 
-Status: in progress
+Status: done
 
 ## Done when
 
@@ -24,7 +24,13 @@ For each implementation step, run `npx expo lint` and `npx tsc --noEmit`, and co
 - [x] **1. Confirm SDK 58 launches and establish the single-screen baseline.** Before changing routes, ask the owner to open the current project on the target phone and confirm the starter Home appears without an SDK mismatch or red error screen. Then give `/` a Shopping List screen with an empty state and retire the starter Explore route and tabs. Preserve theme and safe-area behavior. Set up Expo ESLint and address the existing TypeScript errors with the smallest changes. **Evidence.** Lint and typecheck pass. On the phone, the same QR flow opens directly to Shopping List, showing the empty state without starter tabs.
 - [x] **2. Add an item and prove persistence.** Install SDK-compatible `expo-sqlite` with `npx expo install expo-sqlite`. Put database initialization, reads, and writes under `src/features/shopping-list/`. Load the stored rows before enabling the form. Trim names, reject empty input, allow duplicate names, and keep the input if a save fails. Clear it and show the new row at the top after the insert succeeds. Keep SQLite imports out of the web bundle with a platform-specific screen outside `src/app`. **Evidence.** Try a blank name and confirm it adds nothing. Add `  Milk  `, Bread, and Milk. Confirm the three unchecked rows read Milk, Bread, Milk from top to bottom. Fully quit Expo Go and reopen the same project. Confirm the same three rows in the same order. Verify that the web route bundles and shows a brief mobile availability message.
 - [x] **3. Tick off an item.** Use a checkbox with an accessible name and checked state. Assign the item the next completion position in the same database write that marks it checked. Move it below all existing checked items after the write succeeds. Clear its completion position when unticking, and return it to the unchecked group in newest-added-first order. **Evidence.** With Milk, Bread, Milk from step 2, tick the top Milk, then Bread. Confirm the older Milk stays unchecked at the top, with checked Milk followed by checked Bread. Fully quit Expo Go and reopen the project to confirm the same order and checkbox states. Untick Bread and confirm it moves to the top above the older unchecked Milk.
-- [ ] **4. Remove an item and run the full acceptance check.** Add a separately labeled Remove control on every row, whether checked or unchecked. Remove by ID and update the list after the delete succeeds. **Evidence.** Delete one of two identically named rows and confirm only that row disappears. Run the sequence under [Done when](#done-when) on iOS and Android phones where available. Remove the last item and reopen to confirm the empty state returns. Confirm a platform as tested only after the owner reports that result.
+- [x] **4. Remove an item and run the full acceptance check.** Add a separately labeled Remove control on every row, whether checked or unchecked. Remove by ID and update the list after the delete succeeds. **Evidence.** Delete one of two identically named rows and confirm only that row disappears. Run the sequence under [Done when](#done-when) on iOS and Android phones where available. Remove the last item and reopen to confirm the empty state returns. Confirm a platform as tested only after the owner reports that result.
+
+## Verification
+
+- Passed on Android in Expo Go. The owner confirmed duplicate removal, add order, completion order, state after reopening, and the empty state after removing every test item.
+- iOS device verification is pending device availability.
+- Expo lint, TypeScript, the web export, and local SQLite checks passed.
 
 ## Risks
 

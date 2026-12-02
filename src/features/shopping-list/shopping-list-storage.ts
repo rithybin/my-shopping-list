@@ -64,3 +64,8 @@ export async function setShoppingItemChecked(id: number, checked: boolean): Prom
   if (!item) throw new Error('Shopping item not found.');
   return item;
 }
+
+export async function removeShoppingItem(id: number): Promise<void> {
+  const database = await getDatabase();
+  await database.runAsync('DELETE FROM shopping_items WHERE id = ?', id);
+}
