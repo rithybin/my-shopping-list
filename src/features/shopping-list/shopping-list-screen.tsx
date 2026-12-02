@@ -1,5 +1,5 @@
 import { Button, Checkbox, Host, List, ListItem, TextInput, type TextInputRef } from '@expo/ui';
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 
 import { ThemedText } from '@/components/themed-text';
@@ -8,24 +8,20 @@ import { Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 
 import { ShoppingListLayout } from './shopping-list-layout';
-import { addShoppingItem, loadShoppingItems, type ShoppingItem } from './shopping-list-storage';
+import {
+  addShoppingItem,
+  loadShoppingItems,
+  setShoppingItemChecked,
+  type ShoppingItem,
+} from './shopping-list-storage';
 
 type ListState = { status: 'loading' | 'error' } | { status: 'ready'; items: ShoppingItem[] };
 
 const itemKey = (item: ShoppingItem) => String(item.id);
-const ignoreCheckboxChange = () => {};
 
-function renderShoppingItem({ item }: { item: ShoppingItem }) {
-  return (
-    <ListItem>
-      <Checkbox
-        label={item.name}
-        value={item.completionPosition !== null}
-        disabled
-        onValueChange={ignoreCheckboxChange}
-      />
-    </ListItem>
-  );
+function compareShoppingItems(left: ShoppingItem, right: ShoppingItem) {
+  const completionOrder = (left.completionPosition ?? 0) - (right.completionPosition ?? 0);
+  return completionOrder || right.id - left.id;
 }
 
 export default function ShoppingListScreen() {
@@ -33,10 +29,12 @@ export default function ShoppingListScreen() {
   const [list, setList] = useState<ListState>({ status: 'loading' });
   const [loadAttempt, setLoadAttempt] = useState(0);
   const [isSaving, setIsSaving] = useState(false);
-  const [saveFailed, setSaveFailed] = useState(false);
+  const [writeError, setWriteError] = useState<string | null>(null);
+  const [pendingIds, setPendingIds] = useState<ReadonlySet<number>>(() => new Set());
   const input = useRef<TextInputRef>(null);
   const draft = useRef('');
   const saving = useRef(false);
+  const pendingWrites = useRef(new Set<number>());
 
   useEffect(() => {
     let active = true;
@@ -59,7 +57,7 @@ export default function ShoppingListScreen() {
 
     saving.current = true;
     setIsSaving(true);
-    setSaveFailed(false);
+    setWriteError(null);
     try {
       const item = await addShoppingItem(name);
       setList((current) =>
@@ -68,12 +66,47 @@ export default function ShoppingListScreen() {
       draft.current = '';
       input.current?.clear();
     } catch {
-      setSaveFailed(true);
+      setWriteError('Couldn’t add the item. Try again.');
     } finally {
       saving.current = false;
       setIsSaving(false);
     }
   }
+
+  const changeItemChecked = useCallback(async (id: number, checked: boolean) => {
+    if (pendingWrites.current.has(id)) return;
+
+    pendingWrites.current.add(id);
+    setPendingIds(new Set(pendingWrites.current));
+    setWriteError(null);
+    try {
+      const updated = await setShoppingItemChecked(id, checked);
+      setList((current) => {
+        if (current.status !== 'ready') return current;
+        const items = current.items.map((item) => (item.id === id ? updated : item));
+        return { status: 'ready', items: items.sort(compareShoppingItems) };
+      });
+    } catch {
+      setWriteError('Couldn’t update the item. Try again.');
+    } finally {
+      pendingWrites.current.delete(id);
+      setPendingIds(new Set(pendingWrites.current));
+    }
+  }, []);
+
+  const renderShoppingItem = useCallback(
+    ({ item }: { item: ShoppingItem }) => (
+      <ListItem>
+        <Checkbox
+          label={item.name}
+          value={item.completionPosition !== null}
+          disabled={pendingIds.has(item.id)}
+          onValueChange={(checked) => void changeItemChecked(item.id, checked)}
+        />
+      </ListItem>
+    ),
+    [changeItemChecked, pendingIds]
+  );
 
   return (
     <ShoppingListLayout>
@@ -115,8 +148,8 @@ export default function ShoppingListScreen() {
               <Button label="Add" disabled={isSaving} onPress={() => void saveItem(draft.current)} />
             </Host>
           </View>
-          {saveFailed && (
-            <ThemedText accessibilityRole="alert">Couldn’t add the item. Try again.</ThemedText>
+          {writeError && (
+            <ThemedText accessibilityRole="alert">{writeError}</ThemedText>
           )}
           {list.items.length === 0 ? (
             <ThemedView type="backgroundElement" style={styles.emptyState}>

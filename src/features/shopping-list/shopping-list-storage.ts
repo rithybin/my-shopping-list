@@ -47,3 +47,20 @@ export async function addShoppingItem(name: string): Promise<ShoppingItem> {
   const result = await database.runAsync('INSERT INTO shopping_items (name) VALUES (?)', name);
   return { id: result.lastInsertRowId, name, completionPosition: null };
 }
+
+export async function setShoppingItemChecked(id: number, checked: boolean): Promise<ShoppingItem> {
+  const database = await getDatabase();
+  const item = await database.getFirstAsync<ShoppingItem>(
+    `UPDATE shopping_items
+     SET completion_position = CASE WHEN ? THEN COALESCE(
+       completion_position,
+       (SELECT COALESCE(MAX(completion_position), 0) + 1 FROM shopping_items)
+     ) ELSE NULL END
+     WHERE id = ?
+     RETURNING id, name, completion_position AS completionPosition`,
+    checked ? 1 : 0,
+    id
+  );
+  if (!item) throw new Error('Shopping item not found.');
+  return item;
+}
